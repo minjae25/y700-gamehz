@@ -66,3 +66,7 @@ y700-gamehz/
 ## License
 
 [MIT License](LICENSE)
+
+---
+
+*Built with AI assistance (Google Antigravity / Gemini).*

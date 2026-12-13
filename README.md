@@ -66,3 +66,7 @@ y700-gamehz/
 ## 라이선스
 
 [MIT License](LICENSE)
+
+---
+
+*본 프로젝트는 AI 어시스턴트(Google Antigravity / Gemini)의 도움을 받아 개발되었습니다.*
