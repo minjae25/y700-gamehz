@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Outer dark-orange bezel track -->
+    <path
+        android:pathData="M33.22,70 A24,24 0 1,1 74.78,70"
+        android:strokeWidth="6.8"
+        android:strokeColor="#3F1B0C"
+        android:strokeLineCap="round" />
+
+    <!-- Low-to-mid arc in burnt dark orange -->
+    <path
+        android:pathData="M33.22,70 A24,24 0 0,1 70.97,41.03"
+        android:strokeWidth="4.4"
+        android:strokeColor="#BF360C"
+        android:strokeLineCap="round" />
+
+    <!-- High-Hz boost arc in vivid orange -->
+    <path
+        android:pathData="M70.97,41.03 A24,24 0 0,1 74.78,70"
+        android:strokeWidth="4.8"
+        android:strokeColor="#FF7A1A"
+        android:strokeLineCap="round" />
+
+    <!-- Dial tick marks -->
+    <path
+        android:pathData="M37.58,62.40 L34.68,63.18 M39.28,49.50 L36.68,48.00 M49.60,41.58 L48.82,38.68"
+        android:strokeWidth="1.8"
+        android:strokeColor="#9C5736"
+        android:strokeLineCap="round" />
+    <path
+        android:pathData="M62.50,43.28 L64.00,40.68 M70.42,53.60 L73.32,52.82 M70.42,62.40 L73.32,63.18"
+        android:strokeWidth="1.9"
+        android:strokeColor="#FFB36B"
+        android:strokeLineCap="round" />
+
+    <!-- Bottom accent bar -->
+    <path
+        android:pathData="M43,75.5 L65,75.5"
+        android:strokeWidth="3.2"
+        android:strokeColor="#BF360C"
+        android:strokeLineCap="round" />
+    <path
+        android:pathData="M47,75.5 L61,75.5"
+        android:strokeWidth="1.6"
+        android:strokeColor="#FF8C2E"
+        android:strokeLineCap="round" />
+
+    <!-- Speedometer needle pointing into boost range -->
+    <path
+        android:fillColor="#FFF3E6"
+        android:pathData="M52.90,56.09 L69.59,49.00 L55.10,59.91 L49.67,60.50 Z" />
+
+    <!-- Center pivot hub -->
+    <path
+        android:fillColor="#FF7A1A"
+        android:pathData="M54,53 A5,5 0 1,1 53.99,53 Z" />
+    <path
+        android:fillColor="#1C120D"
+        android:pathData="M54,55.5 A2.5,2.5 0 1,1 53.99,55.5 Z" />
+</vector>

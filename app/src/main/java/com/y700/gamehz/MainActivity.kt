@@ -1,0 +1,271 @@
+package com.y700.gamehz
+
+import android.Manifest
+import android.content.SharedPreferences
+import android.content.pm.PackageManager
+import android.database.ContentObserver
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.provider.Settings
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.core.content.ContextCompat
+import com.y700.gamehz.ui.GameHzActions
+import com.y700.gamehz.ui.GameHzApp
+import com.y700.gamehz.ui.GameHzUiState
+import com.y700.gamehz.ui.theme.GameHzTheme
+import rikka.shizuku.Shizuku
+
+class MainActivity : ComponentActivity() {
+
+    private var uiState by mutableStateOf(GameHzUiState())
+    private var observersRegistered = false
+
+    private val handler = Handler(Looper.getMainLooper())
+    private val debouncedRefreshRunnable = Runnable { refreshUiState(forceRefreshGames = false) }
+
+    private val uiObserver = object : ContentObserver(handler) {
+        override fun onChange(selfChange: Boolean, uri: Uri?) {
+            handler.removeCallbacks(debouncedRefreshRunnable)
+            handler.postDelayed(debouncedRefreshRunnable, UI_REFRESH_DEBOUNCE_MS)
+        }
+    }
+
+    private val prefsListener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
+        handler.post { refreshLocalStateOnly() }
+    }
+
+    private val binderReceivedListener = Shizuku.OnBinderReceivedListener {
+        handler.post {
+            refreshUiState(forceRefreshGames = false)
+            ensureServiceSynced()
+        }
+    }
+
+    private val binderDeadListener = Shizuku.OnBinderDeadListener {
+        handler.post { refreshUiState(forceRefreshGames = false) }
+    }
+
+    private val shizukuPermissionListener =
+        Shizuku.OnRequestPermissionResultListener { requestCode, grantResult ->
+            if (requestCode == REQ_CODE_SHIZUKU) {
+                handler.post {
+                    refreshUiState(forceRefreshGames = true)
+                    if (grantResult == PackageManager.PERMISSION_GRANTED && uiState.config.enabled) {
+                        ensureNotificationAndStart()
+                    }
+                }
+            }
+        }
+
+    private val notificationPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { _ ->
+        startMonitorIfPermitted()
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        Shizuku.addBinderReceivedListenerSticky(binderReceivedListener)
+        Shizuku.addBinderDeadListener(binderDeadListener)
+        Shizuku.addRequestPermissionResultListener(shizukuPermissionListener)
+
+        refreshUiState(forceRefreshGames = false)
+        val actions = GameHzActions(
+            onRequestShizukuPermission = { ShizukuBridge.requestPermission(REQ_CODE_SHIZUKU) },
+            onToggleEnabled = { enabled -> onMasterToggle(enabled) },
+            onUpdateConfig = { updated -> onConfigUpdated(updated) },
+            onApplyHz = { hz -> applyManualHz(hz) },
+            onApplyNow = { applyPolicyNow() },
+            onRefreshGames = { refreshUiState(forceRefreshGames = true) }
+        )
+
+        setContent {
+            GameHzTheme(themeMode = uiState.config.themeMode) {
+                GameHzApp(state = uiState, actions = actions)
+            }
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        refreshUiState(forceRefreshGames = false)
+        ensureServiceSynced()
+        registerListeners()
+    }
+
+    override fun onPause() {
+        unregisterListeners()
+        handler.removeCallbacks(debouncedRefreshRunnable)
+        super.onPause()
+    }
+
+    override fun onDestroy() {
+        handler.removeCallbacksAndMessages(null)
+        unregisterListeners()
+        Shizuku.removeBinderReceivedListener(binderReceivedListener)
+        Shizuku.removeBinderDeadListener(binderDeadListener)
+        Shizuku.removeRequestPermissionResultListener(shizukuPermissionListener)
+        super.onDestroy()
+    }
+
+    private fun registerListeners() {
+        if (observersRegistered) return
+        listOf(
+            Settings.System.getUriFor(RefreshRateController.KEY_IS_GAME_MODE),
+            Settings.Global.getUriFor(RefreshRateController.KEY_GAME_HELPER_MODE),
+            Settings.System.getUriFor(RefreshRateController.KEY_PEAK_REFRESH_RATE),
+            Settings.System.getUriFor(RefreshRateController.KEY_ALL_RATES)
+        ).forEach { uri ->
+            contentResolver.registerContentObserver(uri, false, uiObserver)
+        }
+        PrefsStore.registerListener(this, prefsListener)
+        observersRegistered = true
+    }
+
+    private fun unregisterListeners() {
+        if (!observersRegistered) return
+        contentResolver.unregisterContentObserver(uiObserver)
+        PrefsStore.unregisterListener(this, prefsListener)
+        observersRegistered = false
+    }
+
+    private fun refreshLocalStateOnly() {
+        uiState = uiState.copy(
+            config = PrefsStore.loadConfig(this),
+            device = RefreshRateController.readDeviceState(this),
+            shizukuAlive = ShizukuBridge.isBinderAvailable(),
+            shizukuGranted = ShizukuBridge.hasPermission(),
+            lastStatus = PrefsStore.loadLastStatus(this),
+            lastUltraHdStatus = PrefsStore.loadLastUltraHdStatus(this)
+        )
+    }
+
+    private fun refreshUiState(forceRefreshGames: Boolean) {
+        refreshLocalStateOnly()
+        if (uiState.shizukuAlive && uiState.shizukuGranted) {
+            ShizukuBridge.queryUiSnapshot(this, forceRefreshGames = forceRefreshGames) { uiData ->
+                val frcLabel = when (uiData.snapshot?.frcEnable) {
+                    "0x22" -> "켜짐 (0x22 / 보간=${uiData.snapshot.interpRate}, 초해상=${uiData.snapshot.upscaleRatio})"
+                    "0x21" -> "꺼짐 (0x21)"
+                    null -> "조회 실패"
+                    else -> uiData.snapshot.frcEnable
+                }
+                uiState = uiState.copy(
+                    ultraHdFrcState = frcLabel,
+                    allGppGames = uiData.allGppGames,
+                    installedGppGames = uiData.installedGppGames
+                )
+            }
+        }
+    }
+
+    private fun ensureServiceSynced() {
+        if (uiState.config.enabled && uiState.shizukuAlive && uiState.shizukuGranted) {
+            GameModeMonitorService.start(this)
+        }
+    }
+
+    private fun onMasterToggle(enabled: Boolean) {
+        val updated = uiState.config.copy(enabled = enabled)
+        uiState = uiState.copy(config = updated)
+        PrefsStore.saveConfig(this, updated)
+        if (enabled) {
+            ensureNotificationAndStart()
+        } else {
+            GameModeMonitorService.stopAndRestore(this)
+            handler.postDelayed({ refreshUiState(forceRefreshGames = false) }, POST_APPLY_REFRESH_MS)
+        }
+        GameHzTileService.requestRefresh(this)
+    }
+
+    private fun ensureNotificationAndStart() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val granted = ContextCompat.checkSelfPermission(
+                this,
+                Manifest.permission.POST_NOTIFICATIONS
+            ) == PackageManager.PERMISSION_GRANTED
+            if (!granted) {
+                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                return
+            }
+        }
+        startMonitorIfPermitted()
+    }
+
+    private fun startMonitorIfPermitted() {
+        if (ShizukuBridge.hasPermission()) {
+            GameModeMonitorService.start(this)
+            handler.postDelayed({ refreshUiState(forceRefreshGames = false) }, POST_APPLY_REFRESH_MS)
+        }
+    }
+
+    private fun onConfigUpdated(updated: PolicyConfig) {
+        uiState = uiState.copy(config = updated)
+        PrefsStore.saveConfig(this, updated)
+        if (updated.enabled && ShizukuBridge.hasPermission()) {
+            GameModeMonitorService.refresh(this)
+            handler.postDelayed({ refreshUiState(forceRefreshGames = false) }, POST_APPLY_REFRESH_MS)
+        }
+        GameHzTileService.requestRefresh(this)
+    }
+
+    private fun applyManualHz(hz: Float) {
+        if (!ShizukuBridge.hasPermission()) {
+            ShizukuBridge.requestPermission(REQ_CODE_SHIZUKU)
+            return
+        }
+        ShizukuBridge.setPeakRefreshRate(this, hz) { res ->
+            val msg = if (res.success) {
+                "수동 ${hz.toInt()}Hz 적용"
+            } else {
+                "수동 변경 실패 (${res.errorMessage ?: "원인 불명"})"
+            }
+            PrefsStore.saveLastStatus(this, msg)
+            refreshUiState(forceRefreshGames = false)
+        }
+    }
+
+    private fun applyPolicyNow() {
+        if (!ShizukuBridge.hasPermission()) {
+            ShizukuBridge.requestPermission(REQ_CODE_SHIZUKU)
+            return
+        }
+        if (uiState.config.enabled) {
+            GameModeMonitorService.refresh(this)
+            handler.postDelayed({ refreshUiState(forceRefreshGames = false) }, POST_APPLY_REFRESH_MS)
+            return
+        }
+
+        val tempConfig = uiState.config.copy(enabled = true)
+        val decision = RefreshRatePolicy.resolveTarget(tempConfig, uiState.device)
+        val target = decision.targetHz
+        if (target == null) {
+            PrefsStore.saveLastStatus(this, "1회 적용: ${decision.reason}")
+            refreshUiState(forceRefreshGames = false)
+            return
+        }
+        ShizukuBridge.setPeakRefreshRate(this, target) { res ->
+            val msg = if (res.success) {
+                "1회 적용: ${decision.reason}"
+            } else {
+                "1회 적용 실패 (${res.errorMessage ?: "원인 불명"})"
+            }
+            PrefsStore.saveLastStatus(this, msg)
+            refreshUiState(forceRefreshGames = false)
+        }
+    }
+
+    companion object {
+        private const val REQ_CODE_SHIZUKU = 2001
+        private const val UI_REFRESH_DEBOUNCE_MS = 180L
+        private const val POST_APPLY_REFRESH_MS = 450L
+    }
+}

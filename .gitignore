@@ -1,0 +1,29 @@
+# Working / agent session docs
+AGENTS.md
+HARNESS_GUIDE.md
+STATUS.md
+.agents/
+
+# Device diagnostic dumps & personal logs
+logs/
+
+# Android / Gradle / Kotlin local & build artifacts
+local.properties
+keystore.properties
+**/keystore.properties
+**/.gradle/
+**/.kotlin/
+**/build/
+*.apk
+*.aab
+*.ap_
+*.dex
+*.class
+*.jks
+*.keystore
+
+# IDE / OS junk
+.idea/
+*.iml
+.DS_Store
+Thumbs.db
