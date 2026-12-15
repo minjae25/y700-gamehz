@@ -9,7 +9,6 @@
 - **자동 주사율 전환:** `is_game_mode` 및 `game_helper_game_mode`를 감지해 평상시(`60/90Hz`)와 게임 실행 시(`120/144/165Hz`) 주사율을 자동 전환하며, 게임 절전 모드 동작(`30Hz 유지` / `저클럭 + 60Hz` / `저클럭 + 120Hz`)을 선택할 수 있습니다.
 - **ZuiPP 120Hz↔60Hz 진동 억제:** `key_all_rates`와 `peak_refresh_rate` 선택적 동기화, 글로벌 보간·초해상도 플래그(`key_game_assistant_switch_interpf`, `key_game_assistant_switch_upscalef`) 연동, 게임 중 `peak_refresh_rate` 단독 재트리거 방지 로직을 적용했습니다.
 - **Ultra HD Vision 자동 적용/원복:** `lenovosr`(`zui.lsr.ILsrService.switchOnOffGameSR`)를 호출해 `/system/etc/gpp_app_list`(70개 패키지) 지원 게임 진입 시 프레임 생성(보간)·초해상도를 자동 활성화하고, 홈 복귀 또는 절전 전환 시 OFF로 원복합니다.
-- **태블릿 친화 UI & 퀵타일:** 하단 3개 탭(`프레임` / `Ultra HD` / `정보`), 주황·어두운 주황 테마와 속도 계기판 어댑티브 아이콘, 설정 제목 옆 `i` 버튼을 통한 파일 형태 도움말 팝오버, `정보` 탭 내 `기기 설정 / 다크 / 라이트` 테마 전환, 가로(2열)·세로 반응형 레이아웃 및 상단 빠른 설정 퀵타일을 제공합니다.
 
 ## 요구 사항
 
@@ -32,7 +31,7 @@
 - 디버그 APK: `app/build/outputs/apk/debug/app-debug.apk`
 - 릴리즈 APK(R8 난독화·리소스 축소 적용): `app/build/outputs/apk/release/`
 
-로컬에서 서명된 릴리즈 APK를 빌드하려면 저장소 루트에 `keystore.properties` 파일을 생성하세요(Git 추적 제외):
+로컬에서 서명된 릴리즈 APK를 빌드하려면 저장소 루트에 `keystore.properties` 파일을 생성하세요:
 
 ```properties
 storeFile=path/to/gamehz-release.jks
@@ -41,7 +40,6 @@ keyAlias=gamehz
 keyPassword=YOUR_KEY_PASSWORD
 ```
 
-GitHub Actions 자동 릴리즈(`.github/workflows/release.yml`)를 사용하려면 저장소 Secrets에 `SIGNING_KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`를 등록한 뒤 `v*.*.*` 태그를 푸시합니다.
 
 ## 저장소 구조
 
