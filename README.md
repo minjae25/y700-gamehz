@@ -6,9 +6,11 @@
 
 ## 주요 기능
 
-- **자동 주사율 전환:** `is_game_mode` 및 `game_helper_game_mode`를 감지해 평상시(`60/90Hz`)와 게임 실행 시(`120/144/165Hz`) 주사율을 자동 전환하며, 게임 절전 모드 동작(`30Hz 유지` / `저클럭 + 60Hz` / `저클럭 + 120Hz`)을 선택할 수 있습니다.
-- **ZuiPP 120Hz↔60Hz 진동 억제:** `key_all_rates`와 `peak_refresh_rate` 선택적 동기화, 글로벌 보간·초해상도 플래그(`key_game_assistant_switch_interpf`, `key_game_assistant_switch_upscalef`) 연동, 게임 중 `peak_refresh_rate` 단독 재트리거 방지 로직을 적용했습니다.
+- **자동 주사율 전환 및 복원:** `is_game_mode` 및 `game_helper_game_mode`를 감지해 평상시(`60/90Hz`)와 게임 실행 시(`120/144/165Hz`) 주사율을 자동 전환하며, 게임 절전 모드 동작(`30Hz 유지` / `저클럭 + 60Hz` / `저클럭 + 120Hz`)과 자동 OFF 시 복원 주사율(`60/90/120/144/165Hz`)을 선택할 수 있습니다.
+- **ZuiPP 120Hz↔60Hz 진동 억제:** `key_all_rates`와 `peak_refresh_rate` 선택적 동기화, 글로벌 보간·초해상도 플래그(`key_game_assistant_switch_interpf`, `key_game_assistant_switch_upscalef`) 연동, 게임 중 `peak_refresh_rate` 단독 재트리거 방지 로직 및 시스템 주사율 재제한 감지 안내를 제공합니다.
 - **Ultra HD Vision 자동 적용/원복:** `lenovosr`(`zui.lsr.ILsrService.switchOnOffGameSR`)를 호출해 `/system/etc/gpp_app_list`(70개 패키지) 지원 게임 진입 시 프레임 생성(보간)·초해상도를 자동 활성화하고, 홈 복귀 또는 절전 전환 시 OFF로 원복합니다.
+- **게임별 개별 프로파일:** `Ultra HD` 탭에서 설치된 게임·앱별로 게임 주사율(`기본값`/`120`/`144`/`165Hz`)과 Ultra HD Vision(`기본값`/`강제 ON`/`강제 OFF`, 보간·초해상도)을 개별 지정해 전역 설정을 덮어쓸 수 있습니다.
+- **상단바 실시간 전력(W) 표시:** `정보` 탭에서 활성화하면 별도 오버레이 없이 상태바 알림 아이콘으로 현재 충·방전 전력(`-0.0`/`+0.0` W, 바이패스 충전 시 플러그 아이콘)을 표시하며, 갱신 주기(`2~10초`) 선택과 화면 꺼짐 시 자동 일시정지를 지원합니다.
 
 ## 요구 사항
 
@@ -40,7 +42,6 @@ keyAlias=gamehz
 keyPassword=YOUR_KEY_PASSWORD
 ```
 
-
 ## 저장소 구조
 
 ```text
@@ -64,13 +65,13 @@ y700-gamehz/
 ## 자주 묻는 질문 (FAQ)
 
 **Q. Y700 5세대에서 루팅 없이 게임 주사율 고정·자동 전환이 되나요?**
-네. GameHz는 Shizuku(무선/USB 디버깅 기반 UID 2000 권한)를 사용해 루팅 없이 평상시(60/90Hz)와 게임 실행 시(120/144/165Hz) 주사율을 자동 전환합니다.
+- 네. GameHz는 Shizuku(무선/USB 디버깅 기반)를 사용해 루팅 없이 평상시(60/90Hz)와 게임 실행 시(120/144/165Hz) 주사율을 자동 전환합니다.
 
 **Q. Ultra HD Vision(프레임 보간·초해상도)이 적용되지 않는 게임이 있어요.**
-ZUX OS의 `/system/bin/gppservice`가 읽기 전용 `/system/etc/gpp_app_list`에 등록된 70개 패키지만 허용하기 때문에, 목록에 없는 게임은 시스템 레벨에서 바이패스됩니다.
+- ZUX OS의 `/system/bin/gppservice`가 읽기 전용 `/system/etc/gpp_app_list`에 등록된 70개 패키지만 허용하기 때문에, 목록에 없는 게임은 시스템 레벨에서 바이패스됩니다.
 
 **Q. 어떤 기기와 OS 버전에서 동작하나요?**
-Lenovo Legion Tab Y700 Gen 5(`TB323FU`, ZUX OS `ZUI_18.5.10.053`) 기준으로 검증되었습니다.
+- 현재 정상 동작이 확인된 기기는 Lenovo Legion Tab Y700 Gen 5(`TB323FU`, ZUX OS `ZUI_18.5.10.053`) 입니다.
 
 ## 라이선스
 
@@ -78,4 +79,4 @@ Lenovo Legion Tab Y700 Gen 5(`TB323FU`, ZUX OS `ZUI_18.5.10.053`) 기준으로 �
 
 ---
 
-*본 프로젝트는 AI 어시스턴트(Google Antigravity / Gemini)의 도움을 받아 개발되었습니다.*
+*본 프로젝트는 AI 어시스턴트(Google Antigravity / Gemini / Qwen-4)의 도움을 받아 개발되었습니다.*

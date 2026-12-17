@@ -2,14 +2,15 @@
 
 # y700-gamehz
 
-**GameHz** is a **rootless (Shizuku-powered)** Android companion app for the Lenovo Legion Tab Y700 Gen 5 (`TB323FU`, ZUX OS) that automatically manages display refresh rates and **Ultra HD Vision** based on Game Assistant state.
+**GameHz** is a **rootless (Shizuku-powered)** Android app for the Lenovo Legion Tab Y700 Gen 5 (`TB323FU`, ZUX OS) that automatically manages display refresh rates (`60/90/120/144/165Hz`) and **Ultra HD Vision** (frame interpolation & upscaling).
 
 ## Key Features
 
-- **Automatic Refresh Rate Switching:** Monitors `is_game_mode` and `game_helper_game_mode` to switch between your idle rate (`60/90Hz`) and in-game rate (`120/144/165Hz`), with selectable Game Power-Saving behavior (`Keep 30Hz` / `Low Clock + 60Hz` / `Low Clock + 120Hz`).
-- **ZuiPP 120Hz↔60Hz Oscillation Fix:** Selectively syncs `key_all_rates` and `peak_refresh_rate`, updates global interpolation/upscaling flags (`key_game_assistant_switch_interpf`, `key_game_assistant_switch_upscalef`), and ignores peak-only re-triggers during normal gameplay to prevent ~1s ping-pong loops.
+- **Automatic Refresh Rate Switching & Restore:** Monitors `is_game_mode` and `game_helper_game_mode` to switch between your idle rate (`60/90Hz`) and in-game rate (`120/144/165Hz`), with selectable Game Power-Saving behavior (`Keep 30Hz` / `Low Clock + 60Hz` / `Low Clock + 120Hz`) and a configurable restore rate (`60/90/120/144/165Hz`) when auto mode is turned off.
+- **ZuiPP 120Hz↔60Hz Oscillation Fix:** Selectively syncs `key_all_rates` and `peak_refresh_rate`, updates global interpolation/upscaling flags (`key_game_assistant_switch_interpf`, `key_game_assistant_switch_upscalef`), ignores peak-only re-triggers during normal gameplay, and detects system-side refresh rate clamping.
 - **Ultra HD Vision Auto-Apply & Restore:** Invokes `lenovosr` (`zui.lsr.ILsrService.switchOnOffGameSR`) when launching supported games in `/system/etc/gpp_app_list` (70 packages) to enable frame generation and/or upscaling, and restores it to OFF on Home exit or power-saving mode.
-- **Tablet-Optimized UI & Quick Tile:** 3-tab bottom navigation (`Frame` / `Ultra HD` / `Info`), orange & dark-orange theme with a custom speedometer adaptive icon, document-style help popovers via `i` buttons next to setting titles, `System / Dark / Light` theme selector in the `Info` tab, responsive portrait (1-column) & landscape (2-column) layouts, and a Quick Settings tile.
+- **Per-Game Profiles:** Configure per-app overrides in the `Ultra HD` tab for in-game refresh rate (`Default`/`120`/`144`/`165Hz`) and Ultra HD Vision (`Default`/`Force ON`/`Force OFF`, plus individual interpolation/upscaling toggles).
+- **Status Bar Real-Time Power Meter (W):** Enable in the `Info` tab to display live charge/discharge wattage (`-0.0`/`+0.0` W, or a plug icon during bypass charging) directly via the status bar notification icon without screen overlays, with a selectable refresh interval (`2–10s`) and automatic pause when the screen is off.
 
 ## Requirements
 
@@ -41,8 +42,6 @@ keyAlias=gamehz
 keyPassword=YOUR_KEY_PASSWORD
 ```
 
-For automated GitHub Releases (`.github/workflows/release.yml`), add `SIGNING_KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, and `KEY_PASSWORD` to your repository Secrets, then push a `v*.*.*` tag.
-
 ## Repository Structure
 
 ```text
@@ -63,10 +62,21 @@ y700-gamehz/
 - Because the native `/system/bin/gppservice` daemon enforces the read-only `/system/etc/gpp_app_list` allowlist (70 packages), games outside that list are bypassed at the system daemon level even when `lenovosr` is invoked without root.
 - This is an unofficial utility for ZUX OS; future firmware OTA updates may alter system setting keys or internal service interfaces.
 
+## Frequently Asked Questions (FAQ)
+
+**Q. Can GameHz lock and auto-switch refresh rates on the Y700 Gen 5 without root?**
+- Yes. GameHz uses Shizuku (via Wireless or USB Debugging) to switch between idle (`60/90Hz`) and in-game (`120/144/165Hz`) refresh rates without root.
+
+**Q. Why does Ultra HD Vision (frame interpolation / upscaling) not activate for some games?**
+- ZUX OS's `/system/bin/gppservice` daemon enforces the read-only `/system/etc/gpp_app_list` allowlist (70 packages), so games outside that list are bypassed at the system level.
+
+**Q. Which device and OS version are supported?**
+- Currently verified on the Lenovo Legion Tab Y700 Gen 5 (`TB323FU`, ZUX OS `ZUI_18.5.10.053`).
+
 ## License
 
 [MIT License](LICENSE)
 
 ---
 
-*Built with AI assistance (Google Antigravity / Gemini).*
+*Built with AI assistance (Google Antigravity / Gemini / Qwen-4).*
