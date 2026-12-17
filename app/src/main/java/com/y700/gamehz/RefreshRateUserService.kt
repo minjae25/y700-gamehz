@@ -25,13 +25,12 @@ class RefreshRateUserService : IRefreshRateService.Stub() {
 
     override fun setRefreshRates(hz: Float, writeAllRates: Boolean, writePeakRate: Boolean): String {
         val formatted = String.format(Locale.US, "%.1f", hz)
-        if (writeAllRates) {
-            putSystemSetting(RefreshRateController.KEY_ALL_RATES, formatted)?.let { return it }
-        }
-        if (writePeakRate) {
-            putSystemSetting(RefreshRateController.KEY_PEAK_REFRESH_RATE, formatted)?.let { return it }
-        }
-        return "OK"
+        val writes = UserServiceCommandPolicy.buildRefreshRateWrites(
+            hzFormatted = formatted,
+            writeAllRates = writeAllRates,
+            writePeakRate = writePeakRate
+        )
+        return putSettingsBatch(writes) ?: "OK"
     }
 
     override fun setUltraHdVision(
@@ -79,11 +78,12 @@ class RefreshRateUserService : IRefreshRateService.Stub() {
         }
 
         if (ret == 1) {
-            val interPfVal = if (enabled && interpF > 0) "1" else "0"
-            val upscaleVal = if (enabled && upscaleF > 0) "1" else "0"
-            putGlobalSetting(KEY_INTERPF_SWITCH, interPfVal)
-            putGlobalSetting(KEY_UPSCALEF_SWITCH, upscaleVal)
-            "OK"
+            val writes = UserServiceCommandPolicy.buildUltraHdSwitchWrites(
+                enabled = enabled,
+                interpF = interpF,
+                upscaleF = upscaleF
+            )
+            putSettingsBatch(writes) ?: "OK"
         } else {
             "switchOnOffGameSR returned $ret"
         }
@@ -130,8 +130,12 @@ class RefreshRateUserService : IRefreshRateService.Stub() {
         defaultValue
     }
 
-    private fun readFocusedPackage(): String? = try {
-        val process = ProcessBuilder("dumpsys", "window")
+    private fun readFocusedPackage(): String? =
+        readFocusedPackageFrom(UserServiceCommandPolicy.PRIMARY_FOCUS_DUMPSYS_CMD)
+            ?: readFocusedPackageFrom(UserServiceCommandPolicy.FALLBACK_FOCUS_DUMPSYS_CMD)
+
+    private fun readFocusedPackageFrom(command: List<String>): String? = try {
+        val process = ProcessBuilder(command)
             .redirectErrorStream(true)
             .start()
         var foundPkg: String? = null
@@ -150,25 +154,18 @@ class RefreshRateUserService : IRefreshRateService.Stub() {
         null
     }
 
-    private fun putSystemSetting(key: String, value: String): String? =
-        putSetting("system", key, value)
-
-    private fun putGlobalSetting(key: String, value: String): String? =
-        putSetting("global", key, value)
-
-    private fun putSetting(namespace: String, key: String, value: String): String? = try {
-        val process = ProcessBuilder("settings", "put", namespace, key, value)
-            .redirectErrorStream(true)
-            .start()
-        val output = process.inputStream.bufferedReader().use { it.readText() }.trim()
-        val exitCode = process.waitFor()
-        if (exitCode == 0) null else "$namespace/$key exit=$exitCode: $output"
-    } catch (t: Throwable) {
-        "$namespace/$key ${t.javaClass.simpleName}: ${t.message ?: "unknown"}"
-    }
-
-    companion object {
-        private const val KEY_INTERPF_SWITCH = "key_game_assistant_switch_interpf"
-        private const val KEY_UPSCALEF_SWITCH = "key_game_assistant_switch_upscalef"
+    private fun putSettingsBatch(writes: List<SettingWrite>): String? {
+        if (writes.isEmpty()) return null
+        return try {
+            val command = UserServiceCommandPolicy.buildSettingsCommand(writes)
+            val process = ProcessBuilder(command)
+                .redirectErrorStream(true)
+                .start()
+            val output = process.inputStream.bufferedReader().use { it.readText() }.trim()
+            val exitCode = process.waitFor()
+            if (exitCode == 0) null else "settings batch exit=$exitCode: $output"
+        } catch (t: Throwable) {
+            "settings batch ${t.javaClass.simpleName}: ${t.message ?: "unknown"}"
+        }
     }
 }

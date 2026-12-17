@@ -331,5 +331,5 @@ object ShizukuBridge {
             .daemon(false)
             .processNameSuffix("shizuku_hz")
             .debuggable(false)
-            .version(6)
+            .version(7)
 }
