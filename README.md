@@ -2,7 +2,7 @@
 
 # y700-gamehz
 
-레노버 리전 탭 Y700 5세대(`TB323FU`, ZUX OS)에서 **루팅 없이(Shizuku 기반)** 게임 어시스턴트 상태에 맞춰 주사율과 Ultra HD Vision을 자동 제어하는 **GameHz** 안드로이드 앱입니다.
+레노버 리전 탭 Y700 5세대(Lenovo Legion Tab Y700 Gen 5, `TB323FU`, ZUX OS)에서 **루팅 없이(Shizuku 기반)** 게임 주사율 고정·자동 전환(60/90/120/144/165Hz)과 Ultra HD Vision(프레임 보간·초해상도)을 자동 제어하는 **GameHz** 안드로이드 앱입니다.
 
 ## 주요 기능
 
@@ -60,6 +60,17 @@ y700-gamehz/
 
 - 네이티브 데몬(`/system/bin/gppservice`)이 읽기 전용 `/system/etc/gpp_app_list`에 포함된 70개 패키지만 허용하므로, 리스트에 없는 게임은 `lenovosr`를 호출해도 시스템 레벨에서 보간 세션이 바이패스됩니다.
 - 본 앱은 ZUX OS 비공식 보조 유틸리티이며, 펌웨어 OTA 업데이트 시 시스템 설정 키나 숨김 서비스 인터페이스가 변경될 수 있습니다.
+
+## 자주 묻는 질문 (FAQ)
+
+**Q. Y700 5세대에서 루팅 없이 게임 주사율 고정·자동 전환이 되나요?**
+네. GameHz는 Shizuku(무선/USB 디버깅 기반 UID 2000 권한)를 사용해 루팅 없이 평상시(60/90Hz)와 게임 실행 시(120/144/165Hz) 주사율을 자동 전환합니다.
+
+**Q. Ultra HD Vision(프레임 보간·초해상도)이 적용되지 않는 게임이 있어요.**
+ZUX OS의 `/system/bin/gppservice`가 읽기 전용 `/system/etc/gpp_app_list`에 등록된 70개 패키지만 허용하기 때문에, 목록에 없는 게임은 시스템 레벨에서 바이패스됩니다.
+
+**Q. 어떤 기기와 OS 버전에서 동작하나요?**
+Lenovo Legion Tab Y700 Gen 5(`TB323FU`, ZUX OS `ZUI_18.5.10.053`) 기준으로 검증되었습니다.
 
 ## 라이선스
 
