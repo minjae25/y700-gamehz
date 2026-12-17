@@ -265,7 +265,29 @@ class RefreshRatePolicyTest {
         val base = PolicyConfig(enabled = true, themeMode = AppThemeMode.DARK)
         assertFalse(base.copy(themeMode = AppThemeMode.LIGHT).requiresMonitorServiceRefresh(base))
         assertTrue(base.copy(gameHz = 144f).requiresMonitorServiceRefresh(base))
+        assertTrue(base.copy(restoreHz = 90f).requiresMonitorServiceRefresh(base))
         assertTrue(base.copy(powerStatusBarEnabled = true).requiresMonitorServiceRefresh(base))
         assertTrue(base.copy(powerRefreshIntervalSec = 6).requiresMonitorServiceRefresh(base))
+    }
+
+    @Test
+    fun detectSystemRateClampFlagsSignificantGapOnly() {
+        val clamped = DeviceGameState(
+            isGameMode = true,
+            gameHelperMode = RefreshRatePolicy.GAME_MODE_BALANCED,
+            currentPeakHz = 60f,
+            currentAllRatesHz = 144f
+        )
+        val notice = RefreshRatePolicy.detectSystemRateClamp(clamped)
+        assertEquals("ZUX OS 제한 감지 (144Hz 설정 · 60Hz 적용)", notice)
+
+        val matched = clamped.copy(currentPeakHz = 120f, currentAllRatesHz = 120f)
+        assertNull(RefreshRatePolicy.detectSystemRateClamp(matched))
+
+        val smallDiff = clamped.copy(currentPeakHz = 119.5f, currentAllRatesHz = 120f)
+        assertNull(RefreshRatePolicy.detectSystemRateClamp(smallDiff))
+
+        val missing = clamped.copy(currentAllRatesHz = null)
+        assertNull(RefreshRatePolicy.detectSystemRateClamp(missing))
     }
 }

@@ -90,10 +90,10 @@ fun FrameSettingsTab(
                         modifier = Modifier.weight(1f)
                     )
                     GameHzActionButton(
-                        label = "120Hz 원복",
+                        label = "${config.restoreHz.toInt()}Hz 원복",
                         primary = false,
                         enabled = state.shizukuAlive,
-                        onClick = { actions.onApplyHz(120f) },
+                        onClick = { actions.onApplyHz(config.restoreHz) },
                         modifier = Modifier.weight(1f)
                     )
                     GameHzActionButton(
@@ -103,6 +103,26 @@ fun FrameSettingsTab(
                         onClick = actions.onApplyNow,
                         modifier = Modifier.weight(1f)
                     )
+                }
+            }
+
+            SettingCard(
+                title = "복원 주사율 (자동 OFF 시)",
+                subtitle = "자동 전환을 끌 때 되돌릴 기본 시스템 주사율",
+                helpId = SettingHelpId.RESTORE_HZ,
+                onOpenHelp = onOpenHelp
+            ) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    listOf(60f, 90f, 120f, 144f, 165f).forEach { hz ->
+                        OptionStateButton(
+                            label = "${hz.toInt()} Hz",
+                            selected = config.restoreHz == hz,
+                            onClick = { actions.onUpdateConfig(config.copy(restoreHz = hz)) }
+                        )
+                    }
                 }
             }
         },
@@ -144,6 +164,13 @@ fun FrameSettingsTab(
                             onClick = { actions.onUpdateConfig(config.copy(gameHz = hz)) }
                         )
                     }
+                }
+                if (config.gameHz >= 144f) {
+                    Text(
+                        text = "참고: 일부 ZuiPP 60fps 프로파일 게임은 144/165Hz 선택 시 OS가 60/120Hz로 재제한할 수 있습니다.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             }
 

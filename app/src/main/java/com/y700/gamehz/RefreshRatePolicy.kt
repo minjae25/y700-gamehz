@@ -123,6 +123,13 @@ object RefreshRatePolicy {
     fun shouldIgnorePeakOnlyTrigger(state: DeviceGameState): Boolean =
         state.isGameMode && state.gameHelperMode != GAME_MODE_POWER_SAVING
 
+    fun detectSystemRateClamp(state: DeviceGameState): String? {
+        val allRates = state.currentAllRatesHz ?: return null
+        val peak = state.currentPeakHz ?: return null
+        if (allRates - peak < 10f) return null
+        return "ZUX OS 제한 감지 (${allRates.toInt()}Hz 설정 · ${peak.toInt()}Hz 적용)"
+    }
+
     fun formatGameHelperMode(gameHelperMode: Int): String = when (gameHelperMode) {
         GAME_MODE_BALANCED -> "균형 모드"
         GAME_MODE_BEAST -> "야수 모드"

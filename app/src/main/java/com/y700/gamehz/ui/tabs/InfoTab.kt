@@ -87,6 +87,7 @@ fun InfoTab(
             ) {
                 val peakText = state.device.currentPeakHz?.let { "${it.toInt()} Hz" } ?: "알 수 없음"
                 val allRatesText = state.device.currentAllRatesHz?.let { "${it.toInt()} Hz" } ?: "알 수 없음"
+                val clampNotice = RefreshRatePolicy.detectSystemRateClamp(state.device)
                 val gameText = if (state.device.isGameMode) "켜짐 (is_game_mode=1)" else "꺼짐 (평상시)"
                 val helperText = RefreshRatePolicy.formatGameHelperMode(state.device.gameHelperMode)
                 val shizukuText = when {
@@ -97,6 +98,9 @@ fun InfoTab(
 
                 InfoKeyValueRow("상한 주사율 (peak)", peakText)
                 InfoKeyValueRow("시스템 설정 (all_rates)", allRatesText)
+                if (clampNotice != null) {
+                    InfoKeyValueRow("시스템 제한", clampNotice)
+                }
                 InfoKeyValueRow("게임 어시스턴트", "$gameText · $helperText")
                 InfoKeyValueRow("Shizuku 상태", shizukuText)
                 HorizontalDivider(color = colors.cardBorder.copy(alpha = 0.6f))

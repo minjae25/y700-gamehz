@@ -22,6 +22,7 @@ enum class SettingHelpId {
     NORMAL_HZ,
     GAME_HZ,
     POWER_SAVING,
+    RESTORE_HZ,
     MANUAL_ACTIONS,
     ULTRA_HD_AUTO,
     ULTRA_HD_INTERP,
@@ -69,10 +70,11 @@ object SettingHelpCatalog {
             title = "게임 실행 주사율",
             summary = "게임 어시스턴트가 균형 또는 야수 모드일 때 적용할 목표 주사율입니다.",
             bullets = listOf(
-                "120 Hz: 대부분의 60fps 게임 및 Ultra HD 프레임 보간(60→120fps)과 궁합이 좋습니다.",
-                "144 Hz / 165 Hz: 고주사율을 네이티브로 지원하는 리듬·FPS 게임에 적합합니다."
+                "120 Hz: 대부분의 60fps 게임 및 Ultra HD 프레임 보간(60→120fps)과 가장 안정적으로 동작합니다.",
+                "144 Hz / 165 Hz: 고주사율을 네이티브로 지원하는 리듬·FPS 게임에 적합합니다.",
+                "일부 ZuiPP 60fps 프로파일 게임(예: 명조)에서는 144/165Hz 설정 시 ZUX OS가 peak 주사율을 60/120Hz로 재제한할 수 있습니다."
             ),
-            tip = "Ultra HD 프레임 보간을 함께 쓰려면 게임 주사율을 120Hz 이상으로 두는 것이 좋습니다."
+            tip = "Ultra HD 프레임 보간과 함께 쓰거나 ZuiPP 재제한이 발생하는 게임에서는 120Hz를 권장합니다."
         ),
         SettingHelpId.POWER_SAVING to SettingHelpMemo(
             id = SettingHelpId.POWER_SAVING,
@@ -83,6 +85,16 @@ object SettingHelpCatalog {
                 "저클럭 + 60Hz: CPU/GPU 절전 클럭은 유지하되 주사율만 60Hz로 확보합니다.",
                 "저클럭 + 120Hz: CPU/GPU 절전 상태를 유지하면서 화면 주사율만 120Hz로 올립니다."
             )
+        ),
+        SettingHelpId.RESTORE_HZ to SettingHelpMemo(
+            id = SettingHelpId.RESTORE_HZ,
+            title = "복원 주사율 (자동 OFF 시)",
+            summary = "'자동 주사율 전환' 스위치나 상단 퀵타일을 끌 때 시스템 주사율을 되돌릴 목표 값입니다.",
+            bullets = listOf(
+                "자동 제어를 중지하면 key_all_rates와 peak_refresh_rate를 선택한 복원 주사율로 즉시 원복합니다.",
+                "수동 테스트 카드의 원복 버튼도 여기에서 선택한 주사율에 맞춰 동작합니다."
+            ),
+            tip = "기본값 120Hz를 유지하거나 평상시 선호하는 90/144/165Hz로 자유롭게 지정할 수 있습니다."
         ),
         SettingHelpId.MANUAL_ACTIONS to SettingHelpMemo(
             id = SettingHelpId.MANUAL_ACTIONS,
