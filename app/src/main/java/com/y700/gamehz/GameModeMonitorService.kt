@@ -5,16 +5,19 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.database.ContentObserver
 import android.net.Uri
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.PowerManager
 import android.os.SystemClock
 import android.provider.Settings
-import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
 
 /**
  * Lightweight ForegroundService observing ZUX OS game-mode settings via ContentObserver.
@@ -25,23 +28,53 @@ class GameModeMonitorService : Service() {
     private val recentWritesMs = ArrayDeque<Long>()
     private var cooldownUntilMs = 0L
     private var observersRegistered = false
+    private var powerReceiverRegistered = false
     private var isStopping = false
     private var stopFinished = false
     private var ultraHdActiveByUs = false
     private var ultraHdFocusRetryPending = false
     private var lastTargetHz: Float? = null
     private var lastNotifiedStatus: String? = null
+    private var lastNotifiedIconKey: String? = null
+    private var lastNotifiedTitle: String? = null
+    private var lastSavedPowerSummary: String? = null
+    private var currentPowerReading: PowerReading? = null
+    private var lastBatteryIntent: Intent? = null
+    private var isScreenInteractive = true
     private val peakRefreshRateUri: Uri =
         Settings.System.getUriFor(RefreshRateController.KEY_PEAK_REFRESH_RATE)
     private var pendingNonPeakTrigger = true
 
     private val evaluateRunnable = Runnable { evaluateAndApply() }
+    private val powerTickRunnable = Runnable { samplePowerAndScheduleNext() }
     private val ultraHdRetryRunnable = Runnable {
         ultraHdFocusRetryPending = false
         if (!isStopping) {
             val cfg = PrefsStore.loadConfig(this)
             val st = RefreshRateController.readDeviceState(this)
             evaluateUltraHd(cfg, st, allowRetry = false)
+        }
+    }
+
+    private val powerBroadcastReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            when (intent?.action) {
+                Intent.ACTION_BATTERY_CHANGED -> {
+                    lastBatteryIntent = intent
+                }
+                Intent.ACTION_SCREEN_OFF -> {
+                    isScreenInteractive = false
+                    mainHandler.removeCallbacks(powerTickRunnable)
+                }
+                Intent.ACTION_SCREEN_ON -> {
+                    isScreenInteractive = true
+                    val cfg = PrefsStore.loadConfig(this@GameModeMonitorService)
+                    if (cfg.powerStatusBarEnabled && !isStopping) {
+                        mainHandler.removeCallbacks(powerTickRunnable)
+                        mainHandler.post(powerTickRunnable)
+                    }
+                }
+            }
         }
     }
 
@@ -56,23 +89,54 @@ class GameModeMonitorService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        isRunning = true
+        isScreenInteractive = getSystemService(PowerManager::class.java)?.isInteractive ?: true
         createNotificationChannel()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        val config = PrefsStore.loadConfig(this)
         when (intent?.action) {
             ACTION_STOP -> {
-                handleStopAndRestore()
-                return START_NOT_STICKY
+                handleStopAndRestore(keepPowerMonitor = config.powerStatusBarEnabled)
+                return if (config.powerStatusBarEnabled) START_STICKY else START_NOT_STICKY
             }
             ACTION_REFRESH_CONFIG, ACTION_START, null -> {
+                if (!config.enabled && !config.powerStatusBarEnabled) {
+                    stopPowerMonitoring()
+                    unregisterObservers()
+                    stopForeground(STOP_FOREGROUND_REMOVE)
+                    stopSelf()
+                    return START_NOT_STICKY
+                }
                 isStopping = false
                 stopFinished = false
-                pendingNonPeakTrigger = true
-                lastNotifiedStatus = null
-                startForeground(NOTIFICATION_ID, buildNotification(PrefsStore.loadLastStatus(this)))
-                registerObserversIfNeeded()
-                evaluateAndApply()
+                if (config.powerStatusBarEnabled) {
+                    currentPowerReading = BatteryPowerReader.readCurrent(this, lastBatteryIntent)
+                } else {
+                    currentPowerReading = null
+                }
+                val initialStatus = PrefsStore.loadLastStatus(this)
+                startForeground(
+                    NOTIFICATION_ID,
+                    buildNotification(initialStatus, currentPowerReading, config.enabled)
+                )
+                lastNotifiedTitle = notificationTitle(config.enabled, currentPowerReading != null)
+                lastNotifiedIconKey = currentPowerReading?.let(PowerPolicy::formatIconKey)
+                lastNotifiedStatus = composeNotificationText(initialStatus, currentPowerReading, config.enabled)
+
+                if (config.enabled) {
+                    pendingNonPeakTrigger = true
+                    registerObserversIfNeeded()
+                    evaluateAndApply()
+                } else {
+                    unregisterObservers()
+                    mainHandler.removeCallbacks(evaluateRunnable)
+                    mainHandler.removeCallbacks(ultraHdRetryRunnable)
+                    lastTargetHz = null
+                }
+
+                syncPowerMonitoring(config)
                 return START_STICKY
             }
             else -> return START_STICKY
@@ -80,9 +144,14 @@ class GameModeMonitorService : Service() {
     }
 
     override fun onDestroy() {
+        isRunning = false
         mainHandler.removeCallbacks(evaluateRunnable)
         mainHandler.removeCallbacks(ultraHdRetryRunnable)
+        mainHandler.removeCallbacks(powerTickRunnable)
         lastNotifiedStatus = null
+        lastNotifiedIconKey = null
+        lastNotifiedTitle = null
+        stopPowerMonitoring()
         unregisterObservers()
         ShizukuBridge.unbind(this)
         super.onDestroy()
@@ -124,8 +193,11 @@ class GameModeMonitorService : Service() {
         val config = PrefsStore.loadConfig(this)
         if (!config.enabled) {
             updateStatus("자동 제어 꺼짐")
-            stopForeground(STOP_FOREGROUND_REMOVE)
-            stopSelf()
+            unregisterObservers()
+            if (!config.powerStatusBarEnabled) {
+                stopForeground(STOP_FOREGROUND_REMOVE)
+                stopSelf()
+            }
             return
         }
 
@@ -201,13 +273,13 @@ class GameModeMonitorService : Service() {
         }
     }
 
-    private fun handleStopAndRestore() {
-        isStopping = true
+    private fun handleStopAndRestore(keepPowerMonitor: Boolean) {
+        isStopping = !keepPowerMonitor
         lastTargetHz = null
-        lastNotifiedStatus = null
         cooldownUntilMs = 0L
         recentWritesMs.clear()
         mainHandler.removeCallbacks(evaluateRunnable)
+        mainHandler.removeCallbacks(ultraHdRetryRunnable)
         unregisterObservers()
         val config = PrefsStore.loadConfig(this)
 
@@ -215,8 +287,13 @@ class GameModeMonitorService : Service() {
             if (stopFinished) return@Runnable
             stopFinished = true
             ShizukuBridge.unbind(this)
-            stopForeground(STOP_FOREGROUND_REMOVE)
-            stopSelf()
+            if (keepPowerMonitor) {
+                syncPowerMonitoring(PrefsStore.loadConfig(this))
+            } else {
+                stopPowerMonitoring()
+                stopForeground(STOP_FOREGROUND_REMOVE)
+                stopSelf()
+            }
         }
 
         if (ShizukuBridge.hasPermission()) {
@@ -328,29 +405,130 @@ class GameModeMonitorService : Service() {
         }
     }
 
+    private fun syncPowerMonitoring(config: PolicyConfig) {
+        if (!config.powerStatusBarEnabled) {
+            stopPowerMonitoring()
+            val status = PrefsStore.loadLastStatus(this)
+            postNotificationIfChanged(status, null, config.enabled)
+            return
+        }
+        registerPowerReceiverIfNeeded()
+        mainHandler.removeCallbacks(powerTickRunnable)
+        if (isScreenInteractive) {
+            mainHandler.post(powerTickRunnable)
+        }
+    }
+
+    private fun registerPowerReceiverIfNeeded() {
+        if (powerReceiverRegistered) return
+        val filter = IntentFilter().apply {
+            addAction(Intent.ACTION_BATTERY_CHANGED)
+            addAction(Intent.ACTION_SCREEN_ON)
+            addAction(Intent.ACTION_SCREEN_OFF)
+        }
+        lastBatteryIntent = ContextCompat.registerReceiver(
+            this,
+            powerBroadcastReceiver,
+            filter,
+            ContextCompat.RECEIVER_NOT_EXPORTED
+        )
+        powerReceiverRegistered = true
+    }
+
+    private fun stopPowerMonitoring() {
+        mainHandler.removeCallbacks(powerTickRunnable)
+        if (powerReceiverRegistered) {
+            runCatching { unregisterReceiver(powerBroadcastReceiver) }
+            powerReceiverRegistered = false
+        }
+        currentPowerReading = null
+        lastSavedPowerSummary = null
+        PrefsStore.saveLastPowerSummary(this, "꺼짐")
+    }
+
+    private fun samplePowerAndScheduleNext() {
+        val config = PrefsStore.loadConfig(this)
+        if (isStopping || !config.powerStatusBarEnabled) return
+
+        val reading = BatteryPowerReader.readCurrent(this, lastBatteryIntent)
+        currentPowerReading = reading
+        val summary = PowerPolicy.formatInlineSummary(reading)
+        if (summary != lastSavedPowerSummary) {
+            lastSavedPowerSummary = summary
+            PrefsStore.saveLastPowerSummary(this, summary)
+        }
+        postNotificationIfChanged(PrefsStore.loadLastStatus(this), reading, config.enabled)
+
+        if (isScreenInteractive) {
+            val delayMs = PowerPolicy.clampIntervalSec(config.powerRefreshIntervalSec) * 1000L
+            mainHandler.removeCallbacks(powerTickRunnable)
+            mainHandler.postDelayed(powerTickRunnable, delayMs)
+        }
+    }
+
     private fun updateStatus(text: String) {
-        if (text == lastNotifiedStatus) return
-        lastNotifiedStatus = text
         PrefsStore.saveLastStatus(this, text)
-        val manager = getSystemService(NotificationManager::class.java)
-        manager?.notify(NOTIFICATION_ID, buildNotification(text))
+        val config = PrefsStore.loadConfig(this)
+        val reading = if (config.powerStatusBarEnabled) currentPowerReading else null
+        postNotificationIfChanged(text, reading, config.enabled)
         GameHzTileService.requestRefresh(this)
+    }
+
+    private fun postNotificationIfChanged(
+        statusText: String,
+        powerReading: PowerReading?,
+        autoHzEnabled: Boolean
+    ) {
+        val title = notificationTitle(autoHzEnabled, powerReading != null)
+        val body = composeNotificationText(statusText, powerReading, autoHzEnabled)
+        val iconKey = powerReading?.let(PowerPolicy::formatIconKey)
+        if (title == lastNotifiedTitle && body == lastNotifiedStatus && iconKey == lastNotifiedIconKey) {
+            return
+        }
+        lastNotifiedTitle = title
+        lastNotifiedStatus = body
+        lastNotifiedIconKey = iconKey
+        val manager = getSystemService(NotificationManager::class.java)
+        manager?.notify(NOTIFICATION_ID, buildNotification(statusText, powerReading, autoHzEnabled))
+    }
+
+    private fun notificationTitle(autoHzEnabled: Boolean, hasPower: Boolean): String = when {
+        autoHzEnabled && hasPower -> "GameHz 자동 주사율 · 전력"
+        autoHzEnabled -> "GameHz 자동 주사율"
+        else -> "GameHz 소비 전력"
+    }
+
+    private fun composeNotificationText(
+        statusText: String,
+        powerReading: PowerReading?,
+        autoHzEnabled: Boolean
+    ): String {
+        val powerText = powerReading?.let(PowerPolicy::formatInlineSummary)
+        return when {
+            autoHzEnabled && powerText != null -> "$statusText · $powerText"
+            powerText != null -> powerText
+            else -> statusText
+        }
     }
 
     private fun createNotificationChannel() {
         val manager = getSystemService(NotificationManager::class.java) ?: return
         val channel = NotificationChannel(
             CHANNEL_ID,
-            "GameHz 자동 주사율 감시",
+            "GameHz 자동 주사율 · 소비 전력",
             NotificationManager.IMPORTANCE_LOW
         ).apply {
-            description = "게임 어시스턴트 상태에 따라 주사율을 자동 전환합니다."
+            description = "게임 어시스턴트 주사율 자동 전환 및 상단바 소비 전력(W) 표시"
             setShowBadge(false)
         }
         manager.createNotificationChannel(channel)
     }
 
-    private fun buildNotification(statusText: String): Notification {
+    private fun buildNotification(
+        statusText: String,
+        powerReading: PowerReading?,
+        autoHzEnabled: Boolean
+    ): Notification {
         val openIntent = Intent(this, MainActivity::class.java)
         val pendingOpen = PendingIntent.getActivity(
             this,
@@ -358,17 +536,27 @@ class GameModeMonitorService : Service() {
             openIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_tile_hz)
-            .setContentTitle("GameHz 자동 주사율")
-            .setContentText(statusText)
+        val builder = Notification.Builder(this, CHANNEL_ID)
+            .setContentTitle(notificationTitle(autoHzEnabled, powerReading != null))
+            .setContentText(composeNotificationText(statusText, powerReading, autoHzEnabled))
             .setOngoing(true)
-            .setSilent(true)
+            .setOnlyAlertOnce(true)
+            .setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
             .setContentIntent(pendingOpen)
-            .build()
+        if (powerReading != null) {
+            builder.setSmallIcon(StatusBarWattIcon.createIcon(powerReading))
+            builder.setColor(PowerPolicy.accentColorArgb(PowerPolicy.visualState(powerReading)))
+        } else {
+            builder.setSmallIcon(R.drawable.ic_tile_hz)
+        }
+        return builder.build()
     }
 
     companion object {
+        @Volatile
+        var isRunning: Boolean = false
+            private set
+
         private const val CHANNEL_ID = "gamehz_monitor"
         private const val NOTIFICATION_ID = 1001
         private const val DEBOUNCE_MS = 350L

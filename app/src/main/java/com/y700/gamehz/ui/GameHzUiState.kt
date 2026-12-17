@@ -5,6 +5,7 @@ import androidx.compose.runtime.Immutable
 import com.y700.gamehz.AppThemeMode
 import com.y700.gamehz.DeviceGameState
 import com.y700.gamehz.PolicyConfig
+import com.y700.gamehz.PowerReading
 import com.y700.gamehz.R
 
 enum class GameHzTab(
@@ -27,6 +28,7 @@ enum class SettingHelpId {
     ULTRA_HD_UPSCALE,
     ULTRA_HD_GAMES,
     DEVICE_STATUS,
+    POWER_MONITOR,
     THEME_MODE
 }
 
@@ -140,6 +142,17 @@ object SettingHelpCatalog {
                 "Shizuku 권한이 없으면 먼저 Shizuku 앱을 무선 디버깅으로 실행한 뒤 권한을 허용하세요."
             )
         ),
+        SettingHelpId.POWER_MONITOR to SettingHelpMemo(
+            id = SettingHelpId.POWER_MONITOR,
+            title = "상단바 소비 전력 (W)",
+            summary = "Android 시스템 BatteryService(ACTION_BATTERY_CHANGED)와 PMIC 연료게이지(BatteryManager)에서 직접 값을 읽어 네이티브 상단바 알림 아이콘으로 표시합니다.",
+            bullets = listOf(
+                "네이티브 상단바 슬롯을 사용하므로 전체화면(게임/영상)에서 자동 숨김되고, 상단바 아이콘 증감에 맞춰 위치가 동적으로 정렬됩니다.",
+                "단위(W)를 생략해 숫자를 최대 크기로 표시하며 방전(-3.0)·충전(+8.4/+18)·바이패스(흑백 플러그 아이콘)로 구분됩니다.",
+                "앱 UI와 알림 강조색은 소모(빨강)·충전/바이패스(초록)로 구분되며, 화면이 꺼지면(SCREEN_OFF) 타이머를 즉시 중지합니다."
+            ),
+            tip = "배터리 절약을 우선한다면 5초~10초 주기를, 실시간 전력 비교 시에는 2초~3초 주기를 권장합니다."
+        ),
         SettingHelpId.THEME_MODE to SettingHelpMemo(
             id = SettingHelpId.THEME_MODE,
             title = "화면 테마 설정",
@@ -164,6 +177,8 @@ data class GameHzUiState(
     val lastStatus: String = "대기 중",
     val lastUltraHdStatus: String = "꺼짐",
     val ultraHdFrcState: String = "알 수 없음",
+    val powerReading: PowerReading = PowerReading(0f, 0, 0, false, false, false),
+    val powerSummary: String = "측정 대기 중",
     val allGppGames: List<String> = emptyList(),
     val installedGppGames: List<String> = emptyList()
 )

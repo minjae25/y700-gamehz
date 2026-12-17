@@ -138,13 +138,23 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun refreshLocalStateOnly() {
+        val config = PrefsStore.loadConfig(this)
+        val reading = BatteryPowerReader.readCurrent(this)
+        val powerSummary = if (config.powerStatusBarEnabled) {
+            val saved = PrefsStore.loadLastPowerSummary(this)
+            if (saved == "꺼짐") PowerPolicy.formatInlineSummary(reading) else saved
+        } else {
+            PowerPolicy.formatInlineSummary(reading)
+        }
         uiState = uiState.copy(
-            config = PrefsStore.loadConfig(this),
+            config = config,
             device = RefreshRateController.readDeviceState(this),
             shizukuAlive = ShizukuBridge.isBinderAvailable(),
             shizukuGranted = ShizukuBridge.hasPermission(),
             lastStatus = PrefsStore.loadLastStatus(this),
-            lastUltraHdStatus = PrefsStore.loadLastUltraHdStatus(this)
+            lastUltraHdStatus = PrefsStore.loadLastUltraHdStatus(this),
+            powerReading = reading,
+            powerSummary = powerSummary
         )
     }
 
@@ -168,7 +178,9 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun ensureServiceSynced() {
-        if (uiState.config.enabled && uiState.shizukuAlive && uiState.shizukuGranted) {
+        val needsAutoHz = uiState.config.enabled && uiState.shizukuAlive && uiState.shizukuGranted
+        val needsPower = uiState.config.powerStatusBarEnabled
+        if ((needsAutoHz || needsPower) && !GameModeMonitorService.isRunning) {
             GameModeMonitorService.start(this)
         }
     }
@@ -201,18 +213,31 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun startMonitorIfPermitted() {
-        if (ShizukuBridge.hasPermission()) {
+        val cfg = uiState.config
+        val canRunAutoHz = cfg.enabled && ShizukuBridge.hasPermission()
+        if (canRunAutoHz || cfg.powerStatusBarEnabled) {
             GameModeMonitorService.start(this)
             handler.postDelayed({ refreshUiState(forceRefreshGames = false) }, POST_APPLY_REFRESH_MS)
         }
     }
 
     private fun onConfigUpdated(updated: PolicyConfig) {
+        val previous = uiState.config
         uiState = uiState.copy(config = updated)
         PrefsStore.saveConfig(this, updated)
-        if (updated.enabled && ShizukuBridge.hasPermission()) {
+
+        if (!updated.requiresMonitorServiceRefresh(previous)) {
+            return
+        }
+
+        val turnedOnPower = !previous.powerStatusBarEnabled && updated.powerStatusBarEnabled
+        if (turnedOnPower) {
+            ensureNotificationAndStart()
+        } else if (updated.powerStatusBarEnabled || (updated.enabled && ShizukuBridge.hasPermission())) {
             GameModeMonitorService.refresh(this)
             handler.postDelayed({ refreshUiState(forceRefreshGames = false) }, POST_APPLY_REFRESH_MS)
+        } else if (GameModeMonitorService.isRunning) {
+            GameModeMonitorService.refresh(this)
         }
         GameHzTileService.requestRefresh(this)
     }

@@ -19,6 +19,9 @@ object PrefsStore {
     private const val KEY_ULTRA_HD_UPSCALE = "ultra_hd_upscale"
     private const val KEY_LAST_ULTRA_HD_STATUS = "last_ultra_hd_status"
     private const val KEY_THEME_MODE = "theme_mode"
+    private const val KEY_POWER_STATUS_BAR_ENABLED = "power_status_bar_enabled"
+    private const val KEY_POWER_REFRESH_INTERVAL_SEC = "power_refresh_interval_sec"
+    private const val KEY_LAST_POWER_SUMMARY = "last_power_summary"
 
     fun loadConfig(context: Context): PolicyConfig {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -43,7 +46,11 @@ object PrefsStore {
             ultraHdEnabled = prefs.getBoolean(KEY_ULTRA_HD_ENABLED, false),
             ultraHdInterp = prefs.getBoolean(KEY_ULTRA_HD_INTERP, true),
             ultraHdUpscale = prefs.getBoolean(KEY_ULTRA_HD_UPSCALE, false),
-            themeMode = themeMode
+            themeMode = themeMode,
+            powerStatusBarEnabled = prefs.getBoolean(KEY_POWER_STATUS_BAR_ENABLED, false),
+            powerRefreshIntervalSec = PowerPolicy.clampIntervalSec(
+                prefs.getInt(KEY_POWER_REFRESH_INTERVAL_SEC, PowerPolicy.DEFAULT_INTERVAL_SEC)
+            )
         )
     }
 
@@ -59,6 +66,11 @@ object PrefsStore {
             .putBoolean(KEY_ULTRA_HD_INTERP, config.ultraHdInterp)
             .putBoolean(KEY_ULTRA_HD_UPSCALE, config.ultraHdUpscale)
             .putString(KEY_THEME_MODE, config.themeMode.name)
+            .putBoolean(KEY_POWER_STATUS_BAR_ENABLED, config.powerStatusBarEnabled)
+            .putInt(
+                KEY_POWER_REFRESH_INTERVAL_SEC,
+                PowerPolicy.clampIntervalSec(config.powerRefreshIntervalSec)
+            )
             .apply()
     }
 
@@ -89,6 +101,18 @@ object PrefsStore {
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit()
             .putString(KEY_LAST_ULTRA_HD_STATUS, status)
+            .apply()
+    }
+
+    fun loadLastPowerSummary(context: Context): String {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        return prefs.getString(KEY_LAST_POWER_SUMMARY, "꺼짐") ?: "꺼짐"
+    }
+
+    fun saveLastPowerSummary(context: Context, summary: String) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_LAST_POWER_SUMMARY, summary)
             .apply()
     }
 

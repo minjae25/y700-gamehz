@@ -23,8 +23,22 @@ data class PolicyConfig(
     val ultraHdEnabled: Boolean = false,
     val ultraHdInterp: Boolean = true,
     val ultraHdUpscale: Boolean = false,
-    val themeMode: AppThemeMode = AppThemeMode.DARK
-)
+    val themeMode: AppThemeMode = AppThemeMode.DARK,
+    val powerStatusBarEnabled: Boolean = false,
+    val powerRefreshIntervalSec: Int = PowerPolicy.DEFAULT_INTERVAL_SEC
+) {
+    fun requiresMonitorServiceRefresh(previous: PolicyConfig): Boolean =
+        enabled != previous.enabled ||
+            normalHz != previous.normalHz ||
+            gameHz != previous.gameHz ||
+            powerSavingBehavior != previous.powerSavingBehavior ||
+            restoreHz != previous.restoreHz ||
+            ultraHdEnabled != previous.ultraHdEnabled ||
+            ultraHdInterp != previous.ultraHdInterp ||
+            ultraHdUpscale != previous.ultraHdUpscale ||
+            powerStatusBarEnabled != previous.powerStatusBarEnabled ||
+            powerRefreshIntervalSec != previous.powerRefreshIntervalSec
+}
 
 data class DeviceGameState(
     val isGameMode: Boolean,

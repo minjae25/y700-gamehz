@@ -259,4 +259,13 @@ class RefreshRatePolicyTest {
             assertTrue(memo.bullets.isNotEmpty())
         }
     }
+
+    @Test
+    fun themeChangeAloneDoesNotRequireMonitorServiceRefresh() {
+        val base = PolicyConfig(enabled = true, themeMode = AppThemeMode.DARK)
+        assertFalse(base.copy(themeMode = AppThemeMode.LIGHT).requiresMonitorServiceRefresh(base))
+        assertTrue(base.copy(gameHz = 144f).requiresMonitorServiceRefresh(base))
+        assertTrue(base.copy(powerStatusBarEnabled = true).requiresMonitorServiceRefresh(base))
+        assertTrue(base.copy(powerRefreshIntervalSec = 6).requiresMonitorServiceRefresh(base))
+    }
 }

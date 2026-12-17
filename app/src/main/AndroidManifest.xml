@@ -29,7 +29,7 @@
             android:foregroundServiceType="specialUse">
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="Monitors ZUX OS game mode system settings via ContentObserver to adjust peak refresh rate." />
+                android:value="Monitors ZUX OS game mode system settings via ContentObserver to adjust peak refresh rate and displays live battery wattage in the status bar." />
         </service>
 
         <service
