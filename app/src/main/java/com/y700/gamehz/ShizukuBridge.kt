@@ -23,7 +23,8 @@ data class UltraHdSnapshot(
 data class UltraHdUiData(
     val snapshot: UltraHdSnapshot?,
     val allGppGames: List<String>,
-    val installedGppGames: List<String>
+    val installedGppGames: List<String>,
+    val installedThirdPartyPackages: List<String> = emptyList()
 )
 
 object ShizukuBridge {
@@ -40,6 +41,9 @@ object ShizukuBridge {
 
     @Volatile
     private var cachedInstalledSupportedGames: List<String>? = null
+
+    @Volatile
+    private var cachedInstalledThirdPartyPackages: List<String>? = null
 
     @Volatile
     private var boundService: IRefreshRateService? = null
@@ -202,7 +206,8 @@ object ShizukuBridge {
                     UltraHdUiData(
                         snapshot = null,
                         allGppGames = cachedGppOrderedList,
-                        installedGppGames = cachedInstalledSupportedGames.orEmpty()
+                        installedGppGames = cachedInstalledSupportedGames.orEmpty(),
+                        installedThirdPartyPackages = cachedInstalledThirdPartyPackages.orEmpty()
                     )
                 )
             }
@@ -216,7 +221,8 @@ object ShizukuBridge {
                     UltraHdUiData(
                         snapshot = null,
                         allGppGames = cachedGppOrderedList,
-                        installedGppGames = cachedInstalledSupportedGames.orEmpty()
+                        installedGppGames = cachedInstalledSupportedGames.orEmpty(),
+                        installedThirdPartyPackages = cachedInstalledThirdPartyPackages.orEmpty()
                     )
                 )
                 return@ensureBound
@@ -244,26 +250,34 @@ object ShizukuBridge {
                     val gppSet = cachedGppAppList
 
                     val existingInstalled = cachedInstalledSupportedGames
-                    val installed = if (!resolveInstalled) {
-                        existingInstalled.orEmpty()
-                    } else if (!forceRefreshInstalled && existingInstalled != null) {
-                        existingInstalled
+                    val existingAllThirdParty = cachedInstalledThirdPartyPackages
+                    val allThirdParty: List<String>
+                    val installed: List<String>
+                    if (!resolveInstalled) {
+                        allThirdParty = existingAllThirdParty.orEmpty()
+                        installed = existingInstalled.orEmpty()
+                    } else if (!forceRefreshInstalled && existingInstalled != null && existingAllThirdParty != null) {
+                        allThirdParty = existingAllThirdParty
+                        installed = existingInstalled
                     } else {
                         val thirdParty = service.getInstalledThirdPartyPackages()
                             .lineSequence()
                             .map { it.trim() }
-                            .filter { it.isNotEmpty() && it in gppSet }
+                            .filter { it.isNotEmpty() }
                             .distinct()
                             .sorted()
                             .toList()
-                        cachedInstalledSupportedGames = thirdParty
-                        thirdParty
+                        cachedInstalledThirdPartyPackages = thirdParty
+                        allThirdParty = thirdParty
+                        installed = thirdParty.filter { it in gppSet }
+                        cachedInstalledSupportedGames = installed
                     }
 
                     val uiData = UltraHdUiData(
                         snapshot = snapshot,
                         allGppGames = gppOrdered,
-                        installedGppGames = installed
+                        installedGppGames = installed,
+                        installedThirdPartyPackages = allThirdParty
                     )
                     mainHandler.post { onResult(uiData) }
                 } catch (_: Throwable) {
@@ -273,7 +287,8 @@ object ShizukuBridge {
                             UltraHdUiData(
                                 snapshot = null,
                                 allGppGames = cachedGppOrderedList,
-                                installedGppGames = cachedInstalledSupportedGames.orEmpty()
+                                installedGppGames = cachedInstalledSupportedGames.orEmpty(),
+                                installedThirdPartyPackages = cachedInstalledThirdPartyPackages.orEmpty()
                             )
                         )
                     }

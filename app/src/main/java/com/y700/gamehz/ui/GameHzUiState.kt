@@ -4,6 +4,7 @@ import androidx.annotation.DrawableRes
 import androidx.compose.runtime.Immutable
 import com.y700.gamehz.AppThemeMode
 import com.y700.gamehz.DeviceGameState
+import com.y700.gamehz.GameProfile
 import com.y700.gamehz.PolicyConfig
 import com.y700.gamehz.PowerReading
 import com.y700.gamehz.R
@@ -28,6 +29,7 @@ enum class SettingHelpId {
     ULTRA_HD_INTERP,
     ULTRA_HD_UPSCALE,
     ULTRA_HD_GAMES,
+    GAME_PROFILES,
     DEVICE_STATUS,
     POWER_MONITOR,
     THEME_MODE
@@ -144,6 +146,17 @@ object SettingHelpCatalog {
                 "엔드필드·트릭컬 등 목록에 없는 게임은 시스템 데몬이 세션을 바이패스하므로 작동하지 않습니다."
             )
         ),
+        SettingHelpId.GAME_PROFILES to SettingHelpMemo(
+            id = SettingHelpId.GAME_PROFILES,
+            title = "게임별 개별 프로파일",
+            summary = "전역 기본 설정과 별개로 특정 게임 패키지에만 주사율과 Ultra HD Vision(보간/초해상도)을 개별 지정합니다.",
+            bullets = listOf(
+                "예: 명조는 120Hz + 보간 ON, 고주사율 리듬/FPS 게임은 144/165Hz + Ultra HD 강제 OFF로 자동 적용할 수 있습니다.",
+                "개별 프로파일이 없는 게임은 프레임·Ultra HD 탭의 전역 기본 설정을 그대로 따릅니다.",
+                "저장된 프로파일이 0개일 때는 추가 포커스 조회를 수행하지 않아 오버헤드가 없습니다."
+            ),
+            tip = "모든 항목을 '기본값'으로 저장하거나 삭제하면 해당 게임은 전역 설정으로 되돌아갑니다."
+        ),
         SettingHelpId.DEVICE_STATUS to SettingHelpMemo(
             id = SettingHelpId.DEVICE_STATUS,
             title = "실시간 기기 상태",
@@ -192,7 +205,9 @@ data class GameHzUiState(
     val powerReading: PowerReading = PowerReading(0f, 0, 0, false, false, false),
     val powerSummary: String = "측정 대기 중",
     val allGppGames: List<String> = emptyList(),
-    val installedGppGames: List<String> = emptyList()
+    val installedGppGames: List<String> = emptyList(),
+    val installedPackages: List<String> = emptyList(),
+    val gameProfiles: Map<String, GameProfile> = emptyMap()
 )
 
 @Immutable
@@ -200,6 +215,8 @@ data class GameHzActions(
     val onRequestShizukuPermission: () -> Unit,
     val onToggleEnabled: (Boolean) -> Unit,
     val onUpdateConfig: (PolicyConfig) -> Unit,
+    val onSaveGameProfile: (GameProfile) -> Unit,
+    val onDeleteGameProfile: (String) -> Unit,
     val onApplyHz: (Float) -> Unit,
     val onApplyNow: () -> Unit,
     val onRefreshGames: () -> Unit

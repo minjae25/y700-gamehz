@@ -22,6 +22,7 @@ object PrefsStore {
     private const val KEY_POWER_STATUS_BAR_ENABLED = "power_status_bar_enabled"
     private const val KEY_POWER_REFRESH_INTERVAL_SEC = "power_refresh_interval_sec"
     private const val KEY_LAST_POWER_SUMMARY = "last_power_summary"
+    private const val KEY_GAME_PROFILES = "game_profiles_v1"
 
     fun loadConfig(context: Context): PolicyConfig {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -114,6 +115,38 @@ object PrefsStore {
             .edit()
             .putString(KEY_LAST_POWER_SUMMARY, summary)
             .apply()
+    }
+
+    fun loadGameProfiles(context: Context): Map<String, GameProfile> {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val raw = prefs.getString(KEY_GAME_PROFILES, "").orEmpty()
+        return GameProfileCodec.decode(raw)
+    }
+
+    fun saveGameProfiles(context: Context, profiles: Map<String, GameProfile>) {
+        val encoded = GameProfileCodec.encode(profiles)
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_GAME_PROFILES, encoded)
+            .apply()
+    }
+
+    fun upsertGameProfile(context: Context, profile: GameProfile): Map<String, GameProfile> {
+        val updated = LinkedHashMap(loadGameProfiles(context))
+        if (profile.packageName.isBlank() || profile.isDefault()) {
+            updated.remove(profile.packageName)
+        } else {
+            updated[profile.packageName] = profile
+        }
+        saveGameProfiles(context, updated)
+        return updated
+    }
+
+    fun removeGameProfile(context: Context, packageName: String): Map<String, GameProfile> {
+        val updated = LinkedHashMap(loadGameProfiles(context))
+        updated.remove(packageName)
+        saveGameProfiles(context, updated)
+        return updated
     }
 
     fun registerListener(

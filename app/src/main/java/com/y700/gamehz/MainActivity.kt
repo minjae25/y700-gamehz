@@ -82,6 +82,8 @@ class MainActivity : ComponentActivity() {
             onRequestShizukuPermission = { ShizukuBridge.requestPermission(REQ_CODE_SHIZUKU) },
             onToggleEnabled = { enabled -> onMasterToggle(enabled) },
             onUpdateConfig = { updated -> onConfigUpdated(updated) },
+            onSaveGameProfile = { profile -> onSaveGameProfile(profile) },
+            onDeleteGameProfile = { pkg -> onDeleteGameProfile(pkg) },
             onApplyHz = { hz -> applyManualHz(hz) },
             onApplyNow = { applyPolicyNow() },
             onRefreshGames = { refreshUiState(forceRefreshGames = true) }
@@ -154,7 +156,8 @@ class MainActivity : ComponentActivity() {
             lastStatus = PrefsStore.loadLastStatus(this),
             lastUltraHdStatus = PrefsStore.loadLastUltraHdStatus(this),
             powerReading = reading,
-            powerSummary = powerSummary
+            powerSummary = powerSummary,
+            gameProfiles = PrefsStore.loadGameProfiles(this)
         )
     }
 
@@ -171,7 +174,8 @@ class MainActivity : ComponentActivity() {
                 uiState = uiState.copy(
                     ultraHdFrcState = frcLabel,
                     allGppGames = uiData.allGppGames,
-                    installedGppGames = uiData.installedGppGames
+                    installedGppGames = uiData.installedGppGames,
+                    installedPackages = uiData.installedThirdPartyPackages
                 )
             }
         }
@@ -240,6 +244,24 @@ class MainActivity : ComponentActivity() {
             GameModeMonitorService.refresh(this)
         }
         GameHzTileService.requestRefresh(this)
+    }
+
+    private fun onSaveGameProfile(profile: GameProfile) {
+        val updatedProfiles = PrefsStore.upsertGameProfile(this, profile)
+        uiState = uiState.copy(gameProfiles = updatedProfiles)
+        if (uiState.config.enabled && ShizukuBridge.hasPermission()) {
+            GameModeMonitorService.refresh(this)
+            handler.postDelayed({ refreshUiState(forceRefreshGames = false) }, POST_APPLY_REFRESH_MS)
+        }
+    }
+
+    private fun onDeleteGameProfile(packageName: String) {
+        val updatedProfiles = PrefsStore.removeGameProfile(this, packageName)
+        uiState = uiState.copy(gameProfiles = updatedProfiles)
+        if (uiState.config.enabled && ShizukuBridge.hasPermission()) {
+            GameModeMonitorService.refresh(this)
+            handler.postDelayed({ refreshUiState(forceRefreshGames = false) }, POST_APPLY_REFRESH_MS)
+        }
     }
 
     private fun applyManualHz(hz: Float) {

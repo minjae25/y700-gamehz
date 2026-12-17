@@ -4,6 +4,9 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -12,6 +15,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -21,9 +25,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.y700.gamehz.GameProfile
+import com.y700.gamehz.GameProfilePolicy
 import com.y700.gamehz.UltraHdPolicy
 import com.y700.gamehz.ui.GameHzActions
 import com.y700.gamehz.ui.GameHzUiState
@@ -31,11 +39,13 @@ import com.y700.gamehz.ui.SettingHelpId
 import com.y700.gamehz.ui.components.AdaptiveTwoPaneContent
 import com.y700.gamehz.ui.components.GameHzActionButton
 import com.y700.gamehz.ui.components.GameHzSwitch
+import com.y700.gamehz.ui.components.GameProfileEditorDialog
 import com.y700.gamehz.ui.components.InfoMemoButton
 import com.y700.gamehz.ui.components.SettingCard
 import com.y700.gamehz.ui.components.StatePill
 import com.y700.gamehz.ui.theme.LocalGameHzColors
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun UltraHdTab(
     state: GameHzUiState,
@@ -46,9 +56,20 @@ fun UltraHdTab(
     val config = state.config
     val colors = LocalGameHzColors.current
     var showFullList by rememberSaveable { mutableStateOf(false) }
+    var showProfileEditor by remember { mutableStateOf(false) }
+    var editingInitialPackage by remember { mutableStateOf<String?>(null) }
 
     val gameGroups = remember(state.allGppGames, state.installedGppGames) {
         UltraHdPolicy.partitionGppGames(state.allGppGames, state.installedGppGames)
+    }
+    val installedGpp = remember(gameGroups.installed, state.installedGppGames) {
+        if (gameGroups.installed.isNotEmpty()) gameGroups.installed else state.installedGppGames
+    }
+    val sortedProfiles = remember(state.gameProfiles) {
+        state.gameProfiles.values.sortedBy { it.packageName }
+    }
+    val quickAddGames = remember(installedGpp, state.gameProfiles) {
+        installedGpp.filter { !state.gameProfiles.containsKey(it) }
     }
 
     AdaptiveTwoPaneContent(
@@ -150,6 +171,84 @@ fun UltraHdTab(
                 }
             }
 
+            SettingCard(
+                title = "게임별 개별 프로파일",
+                subtitle = "특정 게임 진입 시 전역 주사율·Ultra HD 설정을 개별 덮어씁니다.",
+                activeState = sortedProfiles.isNotEmpty(),
+                helpId = SettingHelpId.GAME_PROFILES,
+                onOpenHelp = onOpenHelp,
+                headerAction = {
+                    GameHzActionButton(
+                        label = "+ 추가",
+                        primary = false,
+                        onClick = {
+                            editingInitialPackage = null
+                            showProfileEditor = true
+                        }
+                    )
+                }
+            ) {
+                if (sortedProfiles.isEmpty()) {
+                    Text(
+                        text = "등록된 게임 프로파일이 없습니다. 모든 게임에 전역 설정이 적용됩니다.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        sortedProfiles.forEach { profile ->
+                            GameProfileRow(
+                                profile = profile,
+                                onEdit = {
+                                    editingInitialPackage = profile.packageName
+                                    showProfileEditor = true
+                                },
+                                onDelete = {
+                                    actions.onDeleteGameProfile(profile.packageName)
+                                }
+                            )
+                        }
+                    }
+                }
+
+                if (quickAddGames.isNotEmpty()) {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            text = "설치된 GPP 게임 빠른 추가",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            quickAddGames.forEach { pkg ->
+                                Surface(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .clickable {
+                                            editingInitialPackage = pkg
+                                            showProfileEditor = true
+                                        },
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = colors.inactiveFill,
+                                    border = BorderStroke(1.dp, colors.cardBorder)
+                                ) {
+                                    Text(
+                                        text = "+ $pkg",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
             // Deliberately understated, small light-gray working games list
             Surface(
                 shape = RoundedCornerShape(12.dp),
@@ -224,6 +323,85 @@ fun UltraHdTab(
             }
         }
     )
+
+    if (showProfileEditor) {
+        GameProfileEditorDialog(
+            initialPackage = editingInitialPackage,
+            existingProfile = editingInitialPackage?.let { state.gameProfiles[it] },
+            installedGppGames = installedGpp,
+            installedPackages = state.installedPackages,
+            onDismiss = { showProfileEditor = false },
+            onSave = actions.onSaveGameProfile,
+            onDelete = actions.onDeleteGameProfile
+        )
+    }
+}
+
+@Composable
+private fun GameProfileRow(
+    profile: GameProfile,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit
+) {
+    val colors = LocalGameHzColors.current
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(12.dp),
+        color = colors.inactiveFill,
+        border = BorderStroke(1.dp, colors.activeFill.copy(alpha = 0.45f))
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 12.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Text(
+                    text = profile.packageName,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = GameProfilePolicy.formatSummary(profile),
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = FontWeight.Medium,
+                    color = colors.activeFill
+                )
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                TextButton(
+                    onClick = onEdit,
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
+                ) {
+                    Text(
+                        text = "편집",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+                TextButton(
+                    onClick = onDelete,
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
+                ) {
+                    Text(
+                        text = "삭제",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
+            }
+        }
+    }
 }
 
 @Composable

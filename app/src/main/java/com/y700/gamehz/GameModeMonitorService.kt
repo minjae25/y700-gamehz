@@ -51,8 +51,15 @@ class GameModeMonitorService : Service() {
         ultraHdFocusRetryPending = false
         if (!isStopping) {
             val cfg = PrefsStore.loadConfig(this)
+            val profiles = PrefsStore.loadGameProfiles(this)
             val st = RefreshRateController.readDeviceState(this)
-            evaluateUltraHd(cfg, st, allowRetry = false)
+            evaluateWithFocusedPackage(
+                baseConfig = cfg,
+                profiles = profiles,
+                state = st,
+                applyHzFromEffective = st.isGameMode && profiles.isNotEmpty(),
+                allowRetry = false
+            )
         }
     }
 
@@ -211,13 +218,38 @@ class GameModeMonitorService : Service() {
         }
 
         val state = RefreshRateController.readDeviceState(this)
-        if (!triggeredByPeakOnly) {
-            evaluateUltraHd(config, state, allowRetry = true)
-        }
-        if (triggeredByPeakOnly && RefreshRatePolicy.shouldIgnorePeakOnlyTrigger(state)) {
+        val profiles = PrefsStore.loadGameProfiles(this)
+        val usePerGameProfile = state.isGameMode && profiles.isNotEmpty()
+        val shouldApplyHz = !(triggeredByPeakOnly && RefreshRatePolicy.shouldIgnorePeakOnlyTrigger(state))
+
+        if (usePerGameProfile && !triggeredByPeakOnly) {
+            evaluateWithFocusedPackage(
+                baseConfig = config,
+                profiles = profiles,
+                state = state,
+                applyHzFromEffective = shouldApplyHz,
+                allowRetry = true
+            )
             return
         }
 
+        if (!triggeredByPeakOnly) {
+            evaluateWithFocusedPackage(
+                baseConfig = config,
+                profiles = profiles,
+                state = state,
+                applyHzFromEffective = false,
+                allowRetry = true
+            )
+        }
+        if (!shouldApplyHz) {
+            return
+        }
+
+        applyRefreshRateDecision(config, state)
+    }
+
+    private fun applyRefreshRateDecision(config: PolicyConfig, state: DeviceGameState) {
         val decision = RefreshRatePolicy.resolveTarget(config, state)
         val targetHz = decision.targetHz
         if (targetHz == null) {
@@ -324,13 +356,16 @@ class GameModeMonitorService : Service() {
         }
     }
 
-    private fun evaluateUltraHd(
-        config: PolicyConfig,
+    private fun evaluateWithFocusedPackage(
+        baseConfig: PolicyConfig,
+        profiles: Map<String, GameProfile>,
         state: DeviceGameState,
+        applyHzFromEffective: Boolean,
         allowRetry: Boolean
     ) {
         if (isStopping) return
-        if (!config.ultraHdEnabled) {
+        val anyForceOnProfile = profiles.values.any { it.ultraHdMode == GameUltraHdMode.FORCE_ON }
+        if (!applyHzFromEffective && !baseConfig.ultraHdEnabled && !anyForceOnProfile) {
             if (ultraHdActiveByUs) {
                 ultraHdActiveByUs = false
                 ShizukuBridge.setUltraHdVision(this, "", false, 0, 0, 0) { res ->
@@ -345,7 +380,47 @@ class GameModeMonitorService : Service() {
 
         ShizukuBridge.queryUltraHdState(this) { snapshot, gppList, _ ->
             if (isStopping) return@queryUltraHdState
-            val decision = UltraHdPolicy.resolve(config, state, snapshot?.focusedPkg, gppList)
+            val focusedPkg = snapshot?.focusedPkg
+            val effectiveConfig = if (state.isGameMode) {
+                GameProfilePolicy.effectiveConfig(baseConfig, focusedPkg, profiles)
+            } else {
+                baseConfig
+            }
+
+            if (applyHzFromEffective) {
+                applyRefreshRateDecision(effectiveConfig, state)
+            }
+
+            if (!effectiveConfig.ultraHdEnabled) {
+                if (ultraHdActiveByUs || snapshot?.frcEnable == "0x22") {
+                    ultraHdActiveByUs = false
+                    ShizukuBridge.setUltraHdVision(this, "", false, 0, 0, 0) { res ->
+                        val status = if (res.success) {
+                            if (state.isGameMode) "개별 프로파일 (Ultra HD OFF)" else "평상시 (Ultra HD OFF)"
+                        } else {
+                            "원복 실패 (${res.errorMessage ?: "오류"})"
+                        }
+                        PrefsStore.saveLastUltraHdStatus(this, status)
+                    }
+                } else {
+                    PrefsStore.saveLastUltraHdStatus(
+                        this,
+                        if (state.isGameMode && profiles.containsKey(focusedPkg)) {
+                            "개별 프로파일 (Ultra HD OFF)"
+                        } else {
+                            "자동 적용 꺼짐"
+                        }
+                    )
+                }
+                if (allowRetry && state.isGameMode &&
+                    (focusedPkg.isNullOrEmpty() || focusedPkg == "com.zui.launcher" || focusedPkg == "com.zui.game.service")
+                ) {
+                    scheduleFocusRetry()
+                }
+                return@queryUltraHdState
+            }
+
+            val decision = UltraHdPolicy.resolve(effectiveConfig, state, focusedPkg, gppList)
             when (decision.action) {
                 UltraHdAction.NO_OP -> {
                     PrefsStore.saveLastUltraHdStatus(this, decision.reason)
@@ -382,14 +457,11 @@ class GameModeMonitorService : Service() {
                     }
                 }
                 UltraHdAction.TURN_OFF -> {
-                    val focused = snapshot?.focusedPkg.orEmpty()
+                    val focused = focusedPkg.orEmpty()
                     if (allowRetry && state.isGameMode &&
                         (focused.isEmpty() || focused == "com.zui.launcher" || focused == "com.zui.game.service")
                     ) {
-                        if (!ultraHdFocusRetryPending) {
-                            ultraHdFocusRetryPending = true
-                            mainHandler.postDelayed(ultraHdRetryRunnable, ULTRA_HD_FOCUS_RETRY_MS)
-                        }
+                        scheduleFocusRetry()
                     }
                     if (ultraHdActiveByUs || snapshot?.frcEnable == "0x22") {
                         ultraHdActiveByUs = false
@@ -402,6 +474,13 @@ class GameModeMonitorService : Service() {
                     }
                 }
             }
+        }
+    }
+
+    private fun scheduleFocusRetry() {
+        if (!ultraHdFocusRetryPending) {
+            ultraHdFocusRetryPending = true
+            mainHandler.postDelayed(ultraHdRetryRunnable, ULTRA_HD_FOCUS_RETRY_MS)
         }
     }
 
